@@ -2,6 +2,7 @@ use std::cell::{Cell, OnceCell};
 
 use rustradio::iq_stream::IqSample;
 
+use rustradio_ui::mainthread::graph_drawer::{draw_graph, fetch_graph};
 use rustradio_ui::mainthread::spectrum_sink::{WaterfallSink, WaterfallSinkOptions};
 use rustradio_ui::mainthread::{get_button, get_element, get_input, send_message};
 use wasm_bindgen::prelude::*;
@@ -13,6 +14,7 @@ thread_local! {
     static READY: Cell<bool> = const { Cell::new(false) };
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
     static FETCHED: Cell<bool> = const { Cell::new(false) };
+    static DISCOVERY: Cell<u64> = const { Cell::new(0) };
     static LOADING: Cell<bool> = const { Cell::new(false) };
     static WATERFALL: OnceCell<WaterfallSink> = const { OnceCell::new() };
 }
@@ -96,15 +98,11 @@ fn selected_source() -> Result<String, JsValue> {
 }
 
 fn update_controls() -> Result<(), JsValue> {
-    let busy = ACTIVE.get() || LOADING.get() || !READY.get();
+    let server_locked = ACTIVE.get() || !READY.get();
+    let busy = server_locked || LOADING.get();
     get_button("connect")?.set_disabled(busy || selected_source().is_err());
     get_button("disconnect")?.set_disabled(!ACTIVE.get());
-    get_button("refresh")?.set_disabled(busy);
-    get_button("refresh")?.set_text_content(Some(if LOADING.get() {
-        "Fetching streams…"
-    } else {
-        "Fetch streams →"
-    }));
+    get_button("refresh")?.set_disabled(server_locked);
     get_element("stream-step")?
         .set_attribute("data-ready", if FETCHED.get() { "true" } else { "false" })?;
     let stage = if ACTIVE.get() {
@@ -118,7 +116,7 @@ fn update_controls() -> Result<(), JsValue> {
     };
     get_element("connection-steps")?.set_attribute("data-stage", stage)?;
     for name in ["host", "port", "tls"] {
-        get_input(name)?.set_disabled(busy);
+        get_input(name)?.set_disabled(server_locked);
     }
     source_picker()?.set_disabled(busy || !FETCHED.get());
     get_element("loss-policy")?
@@ -186,44 +184,76 @@ fn show_streams(streams: web_sys::js_sys::Array, previous: &str) -> Result<(), J
 }
 
 fn invalidate_streams() {
-    if ACTIVE.get() || LOADING.get() {
+    if ACTIVE.get() {
         return;
     }
+    DISCOVERY.set(DISCOVERY.get() + 1);
+    LOADING.set(false);
     FETCHED.set(false);
+    let _ = graph_status("Connect to view the registered graph.");
     source_picker()
         .map(|picker| {
-            picker.set_inner_html(
-                r#"<option value="" disabled selected>Fetch streams first</option>"#,
-            )
+            picker.set_inner_html(r#"<option value="" disabled selected>Connect first</option>"#)
         })
         .ok();
-    let _ = get_element("stream-hint").map(|hint| {
-        hint.set_text_content(Some("Fetch streams from your server to unlock this step."))
-    });
-    let _ = status("Enter your server address, then fetch streams.");
+    let _ = get_element("stream-hint")
+        .map(|hint| hint.set_text_content(Some("Connect to your server to list streams.")));
+    let _ = status("Enter your server address, then click Connect.");
     let _ = update_controls();
 }
 
-fn fetch_streams() {
-    if !READY.get() || ACTIVE.get() || LOADING.get() {
+fn graph_status(message: &str) -> Result<(), JsValue> {
+    get_element("server-graph")?.set_text_content(Some(message));
+    Ok(())
+}
+
+fn discover_server() {
+    if !READY.get() || ACTIVE.get() {
         return;
     }
     let result = (|| {
+        let attempt = DISCOVERY.get() + 1;
+        DISCOVERY.set(attempt);
         let previous = source_picker()?.value();
         source_picker()?.set_text_content(None);
         FETCHED.set(false);
+        graph_status("Connect to view the registered graph.")?;
         let url = server_url()?;
         url.set_protocol(if url.protocol() == "wss:" {
             "https:"
         } else {
             "http:"
         });
+        url.set_pathname("/iq/v1/graph");
+        let graph_url = url.href();
         url.set_pathname("/iq/v1/streams");
         LOADING.set(true);
         update_controls()?;
         status("Fetching available streams…")?;
+        graph_status("Loading server graph…")?;
         spawn_local(async move {
-            let result = match list_streams(&url.href()).await {
+            let result = fetch_graph(&graph_url).await;
+            if DISCOVERY.get() != attempt {
+                return;
+            }
+            let result = match result {
+                Ok(Some(graph)) => {
+                    get_element("server-graph").and_then(|mount| draw_graph(&mount, &graph))
+                }
+                Ok(None) => graph_status("Server graph unavailable."),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = result {
+                log::warn!("Could not load server graph: {e:?}");
+                let _ = graph_status("Could not load the server graph.");
+            }
+        });
+        spawn_local(async move {
+            let response = list_streams(&url.href()).await;
+            if DISCOVERY.get() != attempt {
+                return;
+            }
+            let result = match response {
                 Ok(streams) => show_streams(streams, &previous).inspect(|_| FETCHED.set(true)),
                 Err(e) => Err(e),
             };
@@ -233,7 +263,7 @@ fn fetch_streams() {
                     "Streams fetched. Choose a source and start streaming.".into()
                 }
                 Ok(()) => {
-                    "No available complex float32 streams. Fetch streams to try again.".into()
+                    "No available complex float32 streams. Click Connect to try again.".into()
                 }
                 Err(e) => e.as_string().unwrap_or_else(|| {
                     log::warn!("Could not display stream list: {e:?}");
@@ -244,7 +274,7 @@ fn fetch_streams() {
                 hint.set_text_content(Some(if selected_source().is_ok() {
                     "Choose a source and the mode matching your server’s sink."
                 } else {
-                    "Fetch a list with an available complex float32 source to continue."
+                    "Connect to a server with an available complex float32 stream."
                 }))
             });
             let _ = status(&text);
@@ -335,7 +365,7 @@ async fn worker_msg(message: WorkerToMain) -> Result<(), JsValue> {
         WorkerToMain::Ready(_) => {
             READY.set(true);
             controls(false)?;
-            status("Enter your server address, then fetch streams.")?;
+            status("Enter your server address, then click Connect.")?;
         }
         WorkerToMain::ApplicationSpecific(AppMessage::Connected {
             sample_rate,
@@ -398,7 +428,7 @@ pub(crate) fn setup() -> Result<(), JsValue> {
     WATERFALL.with(|slot| {
         let _ = slot.set(waterfall);
     });
-    let refresh_handler = Closure::<dyn FnMut()>::new(fetch_streams);
+    let refresh_handler = Closure::<dyn FnMut()>::new(discover_server);
     get_button("refresh")?
         .add_event_listener_with_callback("click", refresh_handler.as_ref().unchecked_ref())?;
     refresh_handler.forget();

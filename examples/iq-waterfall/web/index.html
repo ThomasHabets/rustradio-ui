@@ -24,14 +24,14 @@
           <label>Port <input id="port" type="number" min="1" max="65535" value="50051" disabled></label>
         </div>
         <label class="tls"><input id="tls" type="checkbox" disabled> Use a secure connection (TLS)</label>
-        <div class="step-actions"><button id="refresh" class="primary" disabled>Fetch streams <span aria-hidden="true">→</span></button></div>
+        <div class="step-actions"><button id="refresh" class="primary" disabled>Fetch metadata <span aria-hidden="true">→</span></button></div>
       </section>
       <section id="stream-step" class="step" aria-labelledby="stream-title" data-ready="false">
         <div class="step-heading"><span class="step-number" aria-hidden="true">02</span>
           <div><p class="eyebrow">Tune in</p><h2 id="stream-title">Start a stream</h2></div></div>
-        <p class="step-description" id="stream-hint">Fetch streams from your server to unlock this step.</p>
+        <p class="step-description" id="stream-hint">Connect to your server to list streams.</p>
         <div class="stream-fields">
-          <label>Source <select id="source" aria-describedby="stream-help" disabled><option value="" disabled selected>Fetch streams first</option></select></label>
+          <label>Source <select id="source" aria-describedby="stream-help" disabled><option value="" disabled selected>Connect first</option></select></label>
           <label>Sink mode <select id="loss-policy" disabled>
             <option value="lossless">Blocking (lossless)</option>
             <option value="gaps" selected>Nonblocking (allow gaps)</option>
@@ -45,6 +45,10 @@
     <section class="display-panel" aria-label="Live waterfall">
       <div class="display-heading"><span class="eyebrow">Signal monitor</span><span class="field-help">Sample rate follows the stream</span></div>
       <div id="waterfall" aria-label="Waterfall display">Loading waterfall…</div>
+    </section>
+    <section class="display-panel graph-panel" aria-labelledby="graph-title">
+      <div class="display-heading"><h2 id="graph-title">Server graph</h2></div>
+      <div id="server-graph" tabindex="0" role="region" aria-labelledby="graph-title" aria-live="polite">Connect to view the registered graph.</div>
     </section>
     <details><summary>Session log</summary><pre id="log-output">Awaiting logs…</pre></details>
     <footer>RustRadio <span>·</span> Frequency relative to the stream center</footer>

@@ -1,7 +1,7 @@
 # I/Q waterfall
 
 A small WASM client for a native `IqStreamSink`. Enter a host and port, click
-**Fetch streams**, then select a source and click **Start streaming** to view a
+**Connect**, then select a source and click **Start streaming** to view a
 waterfall. It uses the experimental
 `rustradio-ui::worker::IqStreamSource`, with socket and DSP work in a worker.
 There is no WebUSB or audio setup.
@@ -30,7 +30,7 @@ produce a complete package.
 For a test stream, run this from the `rustradio` repository root:
 
 ```sh
-cargo run --example iq_waterfall
+cargo run --features unstable --example iq_waterfall
 ```
 
 Use host `127.0.0.1`, port `50051`, select `iq`, and **Blocking (lossless)**.
@@ -40,10 +40,9 @@ server with Ctrl-C.
 
 ## Stream settings
 
-- Enter the host and port, then click **Fetch streams** to populate the source
-  dropdown. Select a source and click **Start streaming**. No server requests
-  happen until you click Fetch streams. Changing the host, port, or TLS setting
-  clears the list so you can fetch from the new address. Non-complex,
+- Enter the host and port, then click **Connect** to load the source dropdown
+  and the server graph. Select a source and click **Start streaming**. Changing
+  the host, port, or TLS setting clears the list and graph. Non-complex,
   unsupported, and ended streams stay visible but cannot be selected.
 - This viewer accepts **complex float32** samples. The protocol supplies the
   sample rate; the waterfall axis updates automatically after connection.
@@ -59,13 +58,22 @@ server with Ctrl-C.
   this page, its catalog response must include `Access-Control-Allow-Origin`
   permitting the page (or `*`). Use a server with the catalog CORS fix or configure
   these headers in the reverse proxy; rustradio 0.19.4 does not include them.
-  A failed or empty discovery leaves Start streaming disabled; click Fetch streams
+  A failed or empty discovery leaves Start streaming disabled; click Connect
   to try again.
+
+## Server graph
+
+Connect fetches the graph and stream list in parallel. The graph panel uses
+`GET /iq/v1/graph` on the same server as the stream catalog. Build the native
+server with RustRadio's `unstable` feature and call `server.register_graph(&graph)?`
+after adding its blocks and before running it. The native `iq_waterfall` example
+does this. A server without the HTTP route or a registered graph can still
+list and stream samples.
 
 ## GitHub Pages with a local server
 
 Use host `127.0.0.1` and your server's port. Uncheck **Use a secure connection
-(TLS)** if the server speaks plain HTTP, then click **Fetch streams**. In
+(TLS)** if the server speaks plain HTTP, then click **Connect**. In
 browsers supporting local network access permissions, allow the Pages site to
 access the loopback/local network when prompted. If previously denied, change
 that permission in the browser's site settings and try again. The server still

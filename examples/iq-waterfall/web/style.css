@@ -75,3 +75,8 @@ footer { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; color: var
   .stream-fields { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+.graph-panel { margin-top: 20px; }
+#server-graph { overflow: auto; max-height: 400px; color: var(--muted); }
+#server-graph:focus-visible { outline: 2px solid var(--accent); }
+#server-graph svg { display: block; }

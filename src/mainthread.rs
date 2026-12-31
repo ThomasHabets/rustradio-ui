@@ -12,6 +12,8 @@ use crate::ApplicationSpecific;
 use crate::{MainToWorker, WorkerToMain};
 
 pub mod constellation_sink;
+#[cfg(feature = "unstable")]
+pub mod graph_drawer;
 pub mod spectrum_sink;
 pub mod time_sink;
 mod worker_startup;
